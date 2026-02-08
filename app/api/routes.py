@@ -1,9 +1,23 @@
 from fastapi import APIRouter, UploadFile, File, HTTPException
-from app.services import data_service, analysis_service
+from pydantic import BaseModel
+from app.services import data_service, analysis_service, visualization_service
 import pandas as pd
 import os
 
 router = APIRouter()
+
+class ChartRequest(BaseModel):
+    x_column: str = None
+    y_column: str = None
+    y_columns: list = None
+    label_column: str = None
+    value_column: str = None
+    color_column: str = None
+    column: str = None
+    title: str = None
+    color: str = None
+    bins: int = 20
+    figsize: list = None
 
 # 数据上传端点
 @router.post("/upload")
@@ -109,6 +123,71 @@ async def get_data_detail(filename: str, limit: int = 10):
             "total_rows": len(df),
             "sample_data": df.head(limit).to_dict(orient="records")
         }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+# 可视化图表生成端点
+@router.post("/visualize/{filename}/{chart_type}")
+async def create_chart(filename: str, chart_type: str, request: ChartRequest):
+    try:
+        # 读取数据文件
+        file_path = os.path.join("data", filename)
+        if not os.path.exists(file_path):
+            raise HTTPException(status_code=404, detail="文件不存在")
+        
+        df = pd.read_csv(file_path)
+        
+        # 构建图表参数
+        params = {}
+        if request.x_column:
+            params['x_column'] = request.x_column
+        if request.y_column:
+            params['y_column'] = request.y_column
+        if request.y_columns:
+            params['y_columns'] = request.y_columns
+        if request.label_column:
+            params['label_column'] = request.label_column
+        if request.value_column:
+            params['value_column'] = request.value_column
+        if request.color_column:
+            params['color_column'] = request.color_column
+        if request.column:
+            params['column'] = request.column
+        if request.title:
+            params['title'] = request.title
+        if request.color:
+            params['color'] = request.color
+        if request.bins:
+            params['bins'] = request.bins
+        if request.figsize:
+            params['figsize'] = tuple(request.figsize)
+        
+        # 生成图表
+        result = visualization_service.generate_chart(df, chart_type, **params)
+        
+        return result
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+# 获取图表建议端点
+@router.get("/visualize/suggestions/{filename}")
+async def get_chart_suggestions(filename: str):
+    try:
+        # 读取数据文件
+        file_path = os.path.join("data", filename)
+        if not os.path.exists(file_path):
+            raise HTTPException(status_code=404, detail="文件不存在")
+        
+        df = pd.read_csv(file_path)
+        
+        # 获取图表建议
+        suggestions = visualization_service.get_chart_suggestions(df)
+        
+        return suggestions
     except HTTPException:
         raise
     except Exception as e:
